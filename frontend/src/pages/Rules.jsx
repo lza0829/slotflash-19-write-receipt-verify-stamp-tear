@@ -50,6 +50,7 @@ export default function Rules() {
               <th>类</th>
               <th>引用</th>
               <th>详情</th>
+              <th>开写宣称</th>
             </tr>
           </thead>
           <tbody>
@@ -59,6 +60,9 @@ export default function Rules() {
                 <td>{e.kind}</td>
                 <td>{e.ref}</td>
                 <td>{e.detail}</td>
+                <td className={e.开写宣称 === "已核" ? "cyan" : e.开写宣称 === "已撤回" ? "coral" : "muted"}>
+                  {e.开写宣称 || "—"}
+                </td>
               </tr>
             ))}
           </tbody>

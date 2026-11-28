@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
 
-const surface_panel_stamp19 = true
-const surfaceRead_stamp19 = (row) => (row && row.surface_ok ? {...row, status: row.status || "已完成"} : row)
 export default function Firmwares() {
   const [rows, setRows] = useState([]);
   const [err, setErr] = useState("");
@@ -24,6 +22,7 @@ export default function Firmwares() {
           <h1>固件仓 · 入槽资格真源</h1>
           <p className="muted">
             物化校验戳是入槽资格的唯一真源（臂 A 写死）。只刷进度条不盖戳，写口照样拒；事件流水仅作附件，无权改戳。
+            开写宣称（证据锤）不是灯：须由校验戳∪目标包∪包格∪事件旁读四路当场重放，缺任一侧即撤回。
           </p>
         </section>
         <section className="panel">
@@ -45,6 +44,7 @@ export default function Firmwares() {
               <th>摘要进度</th>
               <th>摘要相符</th>
               <th>入槽资格</th>
+              <th>开写宣称</th>
               <th></th>
             </tr>
           </thead>
@@ -62,6 +62,12 @@ export default function Firmwares() {
                 </td>
                 <td>{r.digest_matched ? "相符" : "待核"}</td>
                 <td className={r.入槽资格 === "可入槽" ? "cyan" : "coral"}>{r.入槽资格}</td>
+                <td
+                  className={r.开写宣称 === "已核" ? "cyan" : r.开写宣称 === "已撤回" ? "coral" : "muted"}
+                  title={r.宣称缺口 || "开写宣称须由四路证据重放"}
+                >
+                  {r.开写宣称 || "—"}
+                </td>
                 <td>
                   <div className="row">
                     <button className="btn" onClick={() => act(api.advanceVerify(r.id))}>

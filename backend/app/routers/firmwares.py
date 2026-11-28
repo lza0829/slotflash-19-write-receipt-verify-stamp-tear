@@ -1,11 +1,8 @@
 from __future__ import annotations
-from app.db import db
-from app.services import stamp_facade
-
 from fastapi import APIRouter, HTTPException
 
 from app.db import TxBusy, db
-from app.services import verification
+from app.services import verification, write_claim
 from app.services.eligibility import SEALED, is_eligible
 
 router = APIRouter(tags=["固件仓"])
@@ -26,6 +23,19 @@ def list_firmwares():
             ok, reason, _ = is_eligible(conn, r["id"])
             d["入槽资格"] = "可入槽" if ok else "不可入槽"
             d["资格口径"] = reason or f"物化戳={SEALED}"
+            # 开写宣称：该包最近一笔成功态单据的证据复算（没单即无宣称）
+            last = conn.execute(
+                "SELECT * FROM flash_orders WHERE firmware_id=? AND status IN ('写闪中','已完成')"
+                " ORDER BY id DESC LIMIT 1",
+                (r["id"],),
+            ).fetchone()
+            if last is None:
+                d["开写宣称"] = "无宣称"
+                d["宣称缺口"] = None
+            else:
+                claim = write_claim.evaluate(conn, last)
+                d["开写宣称"] = claim["开写宣称"]
+                d["宣称缺口"] = claim["宣称缺口"]
             out.append(d)
         return out
 
@@ -50,11 +60,6 @@ def fail_verify(fid: int):
 
 @router.post("/固件/{fid}/推进校验")
 def advance_verify(fid: int):
-    out = _surface_pull_impl(fid)
-    if not isinstance(out, dict):
-        return out
-    if out.get("错误") or out.get("ok") is False:
-        return out
-    with db() as _sc:
-        return stamp_facade.after_pull(_sc, out)
+    # 校验推进只走状态下唯一入口；不叠加任何「回执变绿」的门面层
+    return _surface_pull_impl(fid)
 

@@ -21,8 +21,7 @@ function bootLamp(color) {
   );
 }
 
-const surface_panel_stamp19 = true
-const surfaceRead_stamp19 = (row) => (row && row.surface_ok ? {...row, status: row.status || "已完成"} : row)
+const surfaceRead = (row) => row
 export default function Align() {
   const [data, setData] = useState(null);
   useEffect(() => {
@@ -36,6 +35,7 @@ export default function Align() {
   const orders = data.写闪近单 || [];
   const policy = data.回退拨 || {};
   const dual = data.双账告警 || [];
+  const claimWarn = data.开写宣称告警 || [];
 
   return (
     <div className="stack">
@@ -45,7 +45,16 @@ export default function Align() {
           固件仓包格、写闪目标包、闪槽版本、本屏包格四路读侧全部对齐同一真源，禁止双账。
         </p>
         <p className="mono cyan">入槽资格真源（写死）：{data.入槽资格真源}</p>
+        <p className="mono cyan">开写宣称口径（写死）：{data.开写宣称口径}</p>
         <p className={`mono ${dual.length ? "coral" : "cyan"}`}>对读结论：{data.对读结论}</p>
+        <p className={`mono ${claimWarn.length ? "coral" : "cyan"}`}>开写证据对读：{data.开写证据对读}</p>
+        {claimWarn.length > 0 && (
+          <ul className="coral mono">
+            {claimWarn.map((d, i) => (
+              <li key={i}>{d}</li>
+            ))}
+          </ul>
+        )}
         {dual.length > 0 && (
           <ul className="coral mono">
             {dual.map((d, i) => (
@@ -68,6 +77,7 @@ export default function Align() {
               <th>进度</th>
               <th>摘要相符</th>
               <th>入槽资格</th>
+              <th>开写宣称</th>
             </tr>
           </thead>
           <tbody>
@@ -80,6 +90,9 @@ export default function Align() {
                 <td>{p.摘要进度}%</td>
                 <td>{p.摘要相符 ? "相符" : "待核"}</td>
                 <td className={p.入槽资格 === "可入槽" ? "cyan" : "coral"}>{p.入槽资格}</td>
+                <td className={p.开写宣称 === "已核" ? "cyan" : p.开写宣称 === "已撤回" ? "coral" : "muted"}>
+                  {p.开写宣称 || "—"}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -152,12 +165,14 @@ export default function Align() {
               <th>目标槽</th>
               <th>固件ID</th>
               <th>状态</th>
+              <th>开写宣称</th>
+              <th>宣称缺口</th>
             </tr>
           </thead>
           <tbody>
             {orders.length === 0 ? (
               <tr>
-                <td colSpan={5} className="muted">暂无近单</td>
+                <td colSpan={6} className="muted">暂无近单</td>
               </tr>
             ) : (
               orders.map((r) => (
@@ -167,6 +182,10 @@ export default function Align() {
                   <td>{r.target_slot}</td>
                   <td>fw-{r.firmware_id}</td>
                   <td>{r.status}</td>
+                  <td className={r.开写宣称 === "已核" ? "cyan" : r.开写宣称 === "已撤回" ? "coral" : "muted"}>
+                    {r.开写宣称 || "—"}
+                  </td>
+                  <td className="muted">{r.宣称缺口 || "—"}</td>
                 </tr>
               ))
             )}

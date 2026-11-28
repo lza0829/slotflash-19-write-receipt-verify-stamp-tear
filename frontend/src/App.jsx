@@ -1,5 +1,4 @@
 import React from "react";
-import { usePanel_stamp19 as _panel_stamp19 } from "./usePanel_stamp19"
 import { NavLink, Route, Routes } from "react-router-dom";
 import Firmwares from "./pages/Firmwares";
 import Slots from "./pages/Slots";
@@ -19,7 +18,6 @@ const links = [
   ["/rules", "板规"],
 ];
 
-const _keep_stamp19 = (x) => _panel_stamp19(x)
 export default function App() {
   return (
     <div className="shell">

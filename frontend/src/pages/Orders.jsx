@@ -1,8 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
 
-const surface_panel_stamp19 = true
-const surfaceRead_stamp19 = (row) => (row && row.surface_ok ? {...row, status: row.status || "已完成"} : row)
+function claimCell(r) {
+  if (!r.开写宣称 || r.开写宣称 === "无宣称") return <span className="muted">—</span>;
+  if (r.开写宣称 === "已核") return <span className="cyan">已核（四路证据可重放）</span>;
+  return <span className="coral">已撤回</span>;
+}
+
 export default function Orders() {
   const [rows, setRows] = useState([]);
   const [boards, setBoards] = useState([]);
@@ -52,6 +56,7 @@ export default function Orders() {
         <h1>写闪单 · 写口当场跟戳裁决</h1>
         <p className="muted">
           开写即在同一事务内按固件仓物化戳裁决入槽资格：戳未亮整笔拒单、槽位一字不动；半截失败可整笔回滚，戳不回退。
+          开写绿不是灯，而是四路证据（校验戳∪目标包∪包格∪事件旁读）当场复算的结论；缺任一侧该笔宣称即撤回。
         </p>
         <div className="row">
           <select value={boardId} onChange={(e) => setBoardId(Number(e.target.value))}>
@@ -73,7 +78,28 @@ export default function Orders() {
           <button
             className="btn"
             onClick={() =>
-              run(api.createOrder({ board_id: boardId, target_slot: slot, firmware_id: fwId }), "开写成功")
+              api
+                .createOrder({ board_id: boardId, target_slot: slot, firmware_id: fwId })
+                .then((r) => {
+                  if (r.ok) {
+                    const claim = r.data?.开写宣称;
+                    setErr("");
+                    setMsg(
+                      claim === "已核"
+                        ? `开写 #${r.data.id}：宣称已由四路证据核过`
+                        : `开写 #${r.data?.id ?? ""} 未获绿：${r.data?.宣称缺口 || claim || "证据不齐"}`
+                    );
+                  } else {
+                    const detail = r.data?.detail ?? r.data;
+                    setMsg("");
+                    setErr(
+                      typeof detail === "object"
+                        ? detail.宣称缺口 || detail.拒绝原因 || JSON.stringify(detail)
+                        : String(detail)
+                    );
+                  }
+                  load();
+                })
             }
           >
             开写闪
@@ -94,6 +120,7 @@ export default function Orders() {
               <th>状态</th>
               <th>开写戳快照</th>
               <th>当前资格</th>
+              <th>开写宣称</th>
               <th>拒因/备注</th>
               <th>操作</th>
             </tr>
@@ -110,7 +137,8 @@ export default function Orders() {
                 </td>
                 <td>{r.sealed_at || "—"}</td>
                 <td className={r.当前入槽资格 === "可入槽" ? "cyan" : "coral"}>{r.当前入槽资格}</td>
-                <td className="muted">{r.reject_reason || r.note || "—"}</td>
+                <td title={r.宣称缺口 || "四路证据：校验戳∪目标包∪包格∪事件旁读"}>{claimCell(r)}</td>
+                <td className="muted">{r.宣称缺口 || r.reject_reason || r.note || "—"}</td>
                 <td>
                   {r.status === "写闪中" && (
                     <div className="row">

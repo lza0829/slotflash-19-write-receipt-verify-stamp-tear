@@ -5,7 +5,8 @@
 - 入槽资格当场经 eligibility.is_eligible() 裁决（只读固件仓物化戳）；
 - 槽位快照先存 prev_*，回滚时整笔复原，不留半截脏入槽资格；
 - 固件仓校验戳不属写闪事务，回滚不回退戳；
-- 事件仅 INSERT 作附件，无权影响任何裁决。
+- 事件仅 INSERT 作附件，无权影响任何裁决；
+- 「开写绿」是只读派生：提交前经 write_claim 按四路证据复算，证据不齐整笔回滚（臂 1 证据锤）。
 """
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ import sqlite3
 from app.db import CommitAndRaise, immediate_tx
 from app.services.common import now_iso
 from app.services.eligibility import is_eligible
+from app.services import write_claim
 
 
 class EligibilityError(CommitAndRaise):
@@ -25,6 +27,14 @@ class EligibilityError(CommitAndRaise):
         self.order_id = order_id
 
 
+class ClaimWithdrawn(Exception):
+    """开写绿无法由证据重放：整笔回滚，绝不返回绿（臂 1 证据锤）。"""
+
+    def __init__(self, gap: str):
+        super().__init__(gap)
+        self.gap = gap
+
+
 class FlashConflict(Exception):
     """槽位有在途写闪等冲突。"""
 
@@ -34,6 +44,16 @@ def _append_event(conn: sqlite3.Connection, kind: str, ref: str, detail: str) ->
         "INSERT INTO events(kind, ref, detail, at) VALUES (?,?,?,?)",
         (kind, ref, detail, now_iso()),
     )
+
+
+def _claim_fields(claim: dict) -> dict:
+    """把复算结论平铺进回执；宣称是只读派生，不落表、不另存账。"""
+    return {
+        "开写宣称": claim["开写宣称"],
+        "宣称缺口": claim["宣称缺口"],
+        "开写证据": claim["开写证据"],
+        "开写宣称口径": write_claim.CLAIM_ARM,
+    }
 
 
 def _load_slot(conn: sqlite3.Connection, board_id: int, target_slot: str) -> sqlite3.Row | None:
@@ -107,7 +127,14 @@ def open_order(board_id: int, target_slot: str, firmware_id: int) -> dict:
         )
         _append_event(conn, "写闪", f"order-{oid}",
                       f"开写 {board['name']}/{target_slot} ← {fw['name']}@{fw['version']}（戳={sealed['verify_state']}）")
-        return dict(conn.execute("SELECT * FROM flash_orders WHERE id=?", (oid,)).fetchone())
+
+        # 5) 提交前当场复算开写宣称：证据不齐则整笔回滚，绝不返回绿
+        claim = write_claim.evaluate_success(conn, oid)
+        if claim["开写宣称"] != "已核":
+            raise ClaimWithdrawn(claim["宣称缺口"] or "开写证据不可核")
+
+        return {**dict(conn.execute("SELECT * FROM flash_orders WHERE id=?", (oid,)).fetchone()),
+                **_claim_fields(claim)}
 
 
 def close_order(oid: int) -> dict:
@@ -125,7 +152,11 @@ def close_order(oid: int) -> dict:
             (o["slot_id"],),
         )
         _append_event(conn, "写闪收口", f"order-{oid}", "已完成，槽位转完好")
-        return dict(conn.execute("SELECT * FROM flash_orders WHERE id=?", (oid,)).fetchone())
+        claim = write_claim.evaluate_success(conn, oid)
+        if claim["开写宣称"] != "已核":
+            raise ClaimWithdrawn(claim["宣称缺口"] or "收口后开写证据不可核")
+        return {**dict(conn.execute("SELECT * FROM flash_orders WHERE id=?", (oid,)).fetchone()),
+                **_claim_fields(claim)}
 
 
 def rollback_order(oid: int) -> dict:
@@ -177,4 +208,8 @@ def retarget_order(oid: int, new_firmware_id: int) -> dict:
                      (new_firmware_id, o["slot_id"]))
         _append_event(conn, "改目标包", f"order-{oid}",
                       f"在途单改挂 fw-{new_firmware_id}（戳={sealed['verify_state']}）")
-        return dict(conn.execute("SELECT * FROM flash_orders WHERE id=?", (oid,)).fetchone())
+        claim = write_claim.evaluate_success(conn, oid)
+        if claim["开写宣称"] != "已核":
+            raise ClaimWithdrawn(claim["宣称缺口"] or "改包后开写证据不可核")
+        return {**dict(conn.execute("SELECT * FROM flash_orders WHERE id=?", (oid,)).fetchone()),
+                **_claim_fields(claim)}

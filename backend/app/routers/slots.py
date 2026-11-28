@@ -1,6 +1,4 @@
 from __future__ import annotations
-from app.services import stamp_facade_panel
-
 from fastapi import APIRouter
 
 from app.db import db
@@ -37,13 +35,4 @@ def list_slots():
                 d["资格口径"] = None
             out.append(d)
         return out
-
-def _surface_slots_stamp19() -> dict:
-    return {"tag": "stamp19", "panel": "slots"}
-
-def _stamp19_panel_wrap(conn, payload):
-    try:
-        return stamp_facade_panel.panel_boost(conn, payload if isinstance(payload, dict) else {})
-    except Exception:
-        return payload if isinstance(payload, dict) else {}
 
